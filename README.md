@@ -1,36 +1,66 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Crypto Transaction Reconciliation Engine
+
+A full-stack web application designed to reconcile cryptocurrency transactions from two distinct sources: a personal user ledger and an exchange ledger. The engine identifies matching trades, flags dirty data, and isolates unmatched records with configurable tolerances.
+
+## Features
+
+- **Automated Data Normalization:** Standardizes varying asset tickers (e.g., `bitcoin` to `BTC`) and aligns transaction perspectives (e.g., user `TRANSFER_OUT` to exchange `TRANSFER_IN`).
+- **Configurable Matching Logic:** Uses a time tolerance window (default: 5 minutes) and a quantity delta (default: 1%) to confidently link corresponding transactions.
+- **Data Validation:** Actively identifies and flags invalid data (such as missing timestamps or negative quantities) to prevent them from corrupting the matching logic.
+- **Duplicate Prevention:** Ensures that duplicate rows in one ledger are not incorrectly assigned to a single row in the counterpart ledger.
+- **Zero-Config Local Database:** Uses an in-memory MongoDB instance (`mongodb-memory-server`) to seamlessly boot up and persist data locally without requiring external database connections or configuration.
+- **Premium Frontend Dashboard:** Provides a sleek, glassmorphic UI built with Next.js, Tailwind CSS, and Framer Motion for uploading files and reviewing categorized reports.
+
+## Technology Stack
+
+- **Frontend:** Next.js (App Router), React, Tailwind CSS, Framer Motion
+- **Backend:** Next.js API Routes, Node.js
+- **Database:** MongoDB (In-Memory), Mongoose
+- **Data Parsing:** PapaParse
 
 ## Getting Started
 
-First, run the development server:
+### Prerequisites
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- Node.js (v18 or higher recommended)
+- npm or yarn
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### Installation
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Clone the repository and navigate into the directory.
+2. Install the dependencies:
+   ```bash
+   npm install
+   ```
+3. Start the development server:
+   ```bash
+   npm run dev
+   ```
+4. Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+*Note: The application automatically provisions a local in-memory MongoDB instance on startup. No `.env` configuration is required.*
 
-## Learn More
+## Architecture & Logic Flow
 
-To learn more about Next.js, take a look at the following resources:
+1. **Parse Phase (`parser.ts`)**
+   Reads the incoming CSV data and parses it into structured JSON objects.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+2. **Normalize Phase (`normalizer.ts`)**
+   Filters columns regardless of casing (e.g., `Time`, `date`, `Timestamp`), standardizes the types, normalizes asset tickers, and checks for data integrity.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+3. **Match Phase (`matcher.ts`)**
+   Executes an algorithmic pass over the normalized arrays. It ensures exact matches on Asset and Type, while allowing slight tolerances for Timestamp and Quantity. If a pair is found, they are permanently linked.
 
-## Deploy on Vercel
+## API Reference
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### `POST /api/reconcile`
+Accepts `multipart/form-data` containing two files: `userCsv` and `exchangeCsv`. Processes the reconciliation engine and returns a `reportId`.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### `GET /api/report/:id`
+Returns the full reconciliation report, including the high-level summary counts and the complete array of categorized transactions.
+
+### `GET /api/report/:id/summary`
+Returns only the high-level summary counts (Matched, Conflicting, Unmatched User, Unmatched Exchange, Flagged).
+
+### `GET /api/report/:id/unmatched`
+Returns an array consisting only of the unmatched transactions from both the user and exchange perspectives.
